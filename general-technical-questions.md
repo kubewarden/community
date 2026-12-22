@@ -281,7 +281,7 @@ If this is the case for your project, please mark it as not-applicable (N/A) and
   - One network provider: Istio ambient mode (1.30.3 or later), Calico (v3.32.1 or later) or Cilium (1.20.0 or later).
     The provider enforces the generated policies and reports the network flows.
     A [flow](https://docs.kubewarden.io/network-enforcer/latest/en/glossary.html#_flow) is one observed connection between two workloads: source, destination, protocol and port.
-  - The service of the provider that reports the flows: ztunnel access logs (Istio), Goldmane (Calico) or Hubble Relay (Cilium).
+  - The source of flow data: the Network Enforcer's per-node ztunnel log reader (Istio), Goldmane (Calico) or Hubble Relay (Cilium).
 
   See [Compatibility](https://docs.kubewarden.io/network-enforcer/latest/en/reference/compatibility.html).
 
@@ -418,7 +418,7 @@ If this is the case for your project, please mark it as not-applicable (N/A) and
   The Learn and Monitor phases stop until the controller is back. The controller does not learn network flows that occur during the outage.
   The controller does not use admission webhooks. It uses `ValidatingAdmissionPolicy` objects, which the API server evaluates on its own.
 
-  The Learn and Monitor phases depend on the service that reports the flows: Hubble Relay (Cilium), Goldmane (Calico) or ztunnel logs through a fluent-bit DaemonSet (Istio).
+  The Learn and Monitor phases depend on Hubble Relay (Cilium), Goldmane (Calico), or the Network Enforcer's per-node ztunnel log reader (Istio).
   The optional OpenTelemetry collector is a stateless pass-through, fronted by a Kubernetes Service, so you can scale it the same way. It is not on the enforcement path.
 
   **Runtime Enforcer**
@@ -481,7 +481,7 @@ If this is the case for your project, please mark it as not-applicable (N/A) and
   **Network Enforcer** ([defaults](https://github.com/kubewarden/helm-charts/blob/main/charts/network-enforcer/values.yaml))
 
   - The controller runs with requests equal to limits, so the Pod has the `Guaranteed` QoS class and therefore Kubernetes evicts it last under node pressure.
-  - The chart also sets requests and limits for the OpenTelemetry collector and with Istio for the fluent-bit DaemonSet.
+  - The chart also sets requests and limits for the OpenTelemetry collector and the Istio ztunnel log reader.
   - The controller receives a stream of network flows from the provider. The volume depends on the traffic in the cluster.
 
   **Runtime Enforcer** ([defaults](https://github.com/kubewarden/helm-charts/blob/main/charts/runtime-enforcer/values.yaml))
@@ -725,7 +725,7 @@ If this is the case for your project, please mark it as not-applicable (N/A) and
 
        - **Observe before you enforce**: observation has no side effect. Nothing blocks traffic until you promote a proposal.
        - **Promotion is a label, not a side effect**: the controller never turns a proposal into a policy on its own. A reviewer approves it and can keep the approval in Git.
-       - **Learn from the data plane, do not add one**: the component installs no probe, sidecar or node agent of its own.
+       - **Learn from the existing data plane**: Cilium and Calico provide flow data directly. For Istio, a per-node agent reads ztunnel logs and the controller collects events from the agent.
        - The controller is the only writer of proposals, policies and native policy objects. No component writes a Pod.
        - Two `ValidatingAdmissionPolicy` objects guard the promote label and the owner reference of a proposal. Both fail closed.
 
@@ -765,7 +765,7 @@ If this is the case for your project, please mark it as not-applicable (N/A) and
        The documentation names the risk next to each setting.
 
        - **Admission Controller**: the Policy Server pulls policies only over HTTPS with trusted certificates. To accept an untrusted or plain-text registry, the user lists it under `insecureSources`.
-       - **Network Enforcer**: the controller connects to the network provider over TLS. To use plain text, the user sets `tls.mode=insecure` for that provider.
+       - **Network Enforcer**: the controller uses TLS by default. The `tls.mode=insecure` configuration applies only to Cilium's Hubble Relay.
        - **Runtime Enforcer**: the agent fails closed. A Pod that names a policy the agent does not know does not start. To let such a Pod start, the user sets `agent.nriFailopen=true`.
        - **SBOM Scanner**: the workers verify the TLS certificate of every registry. To skip the check for one registry, the user sets `spec.insecure: true` on that `Registry`.
 
@@ -812,15 +812,19 @@ If this is the case for your project, please mark it as not-applicable (N/A) and
          The documentation lists which Admission Controller policies reject it and why. See [Agent security context](https://docs.kubewarden.io/runtime-enforcer/latest/en/howtos/production-deployments.html#_agent_security_context).
        - **SBOM Scanner node worker**: reads the host file system, so it runs as root with `DAC_READ_SEARCH` and a read-only mount of `/`. It has no host network and no host PID namespace.
          It is not compatible with the `restricted` or `baseline` Pod Security Standard. See [Node scan worker](https://docs.kubewarden.io/sbom-scanner/latest/en/howtos/production-deployments.html#_node_scan_worker).
-       - **Network Enforcer fluent-bit** (Istio only): reads the ztunnel log files on each node, so it runs as root with a read-only mount of `/var/log`.
-         See [fluent-bit security context](https://docs.kubewarden.io/network-enforcer/latest/en/howtos/production-deployments.html#_fluent_bit_security_context).
+       - **Network Enforcer ztunnel log reader** (Istio only): reads ztunnel logs on each node. It runs as root with a read-only mount of `/var/log/pods`.
+         See [Log access and security](https://github.com/kubewarden/network-enforcer/blob/0eb1215765b62600fde563b69502ca5065b7b606/charts/network-enforcer/README.md#log-access-and-security).
 
     8. **Security limitations of a system are explainable**
 
        - **Architecture and trust boundaries**: each component has an architecture page that names its trust boundaries. Links are in tenet 1 above.
        - **Known limitations**: the [Network Enforcer](https://docs.kubewarden.io/network-enforcer/latest/en/reference/known_limitations.html) and the [Runtime Enforcer](https://docs.kubewarden.io/runtime-enforcer/latest/en/reference/known_limitations.html) each publish a Known limitations page. The pages separate design decisions from constraints inherited from the data plane, the kernel or the container runtime.
        - **Stated caveats**: the Network Enforcer documents that Monitor evaluation is best-effort, and that an attacker active during learning becomes a rule. The Runtime Enforcer documents that a node without an agent Pod gives no protection, and how to use the "required plugins" feature of the container runtime to close that gap.
-       - **Threat model**: the Admission Controller maintains a public [threat model](https://docs.kubewarden.io/admission-controller/latest/en/reference/threat-model.html).
+       - **Threat models**: each component documents its threats and how it reduces the risks:
+         - [Admission Controller](https://docs.kubewarden.io/admission-controller/latest/en/reference/threat-model.html)
+         - [Network Enforcer](https://docs.kubewarden.io/network-enforcer/0.6/en/reference/threat-model.html)
+         - [Runtime Enforcer](https://docs.kubewarden.io/runtime-enforcer/0.13/en/reference/threat-model.html)
+         - [SBOM Scanner](https://docs.kubewarden.io/sbom-scanner/1.0/en/reference/threat-model.html)
        - **Non-goals**: each component lists its non-goals on its use-cases page. Links are in the Scope section above.
 
 - How do you recommend users alter security defaults in order to "loosen" the security of the project? Please link to any documentation the project has written concerning these use cases.
@@ -834,7 +838,7 @@ If this is the case for your project, please mark it as not-applicable (N/A) and
 
   **Network Enforcer**
 
-  - Connect to the network provider in plain text: `controller.provider.cilium.tls.mode=insecure` or `controller.provider.istio.tls.mode=insecure`. See [Compatibility](https://docs.kubewarden.io/network-enforcer/latest/en/reference/compatibility.html).
+  - Connect to Cilium's Hubble Relay in plain text: `controller.provider.cilium.tls.mode=insecure`. See [Compatibility](https://docs.kubewarden.io/network-enforcer/latest/en/reference/compatibility.html).
   - Turn off the OpenTelemetry export with `telemetry.collectorStrategy=none`. Learning, monitor and protect keep working. Violations stay in the policy status.
 
   **Runtime Enforcer**
@@ -924,10 +928,10 @@ If this is the case for your project, please mark it as not-applicable (N/A) and
       promoted policy.
     - The controller reads one Secret: the TLS client certificate of the network
       provider. The chart grants that through a Role scoped to that one Secret.
-    - With the Istio provider, a fluent-bit DaemonSet runs as root with a read-only
-      mount of `/var/log`, to read the ztunnel log files on each node. It does not
-      pass `restricted`.
-      See [fluent-bit security context](https://docs.kubewarden.io/network-enforcer/latest/en/howtos/production-deployments.html#_fluent_bit_security_context).
+    - With Istio, the ztunnel log reader runs as root with a read-only mount of
+      `/var/log/pods`. It has no Kubernetes RBAC permissions and does not mount
+      a ServiceAccount token. The host mount and root user require a Pod Security exception.
+      See [Log access and security](https://github.com/kubewarden/network-enforcer/blob/0eb1215765b62600fde563b69502ca5065b7b606/charts/network-enforcer/README.md#log-access-and-security).
 
     **Runtime Enforcer**
 
@@ -981,13 +985,13 @@ If this is the case for your project, please mark it as not-applicable (N/A) and
 
     **Source code.** Every change lands through a reviewed pull request. Release tags
     are immutable. The component repositories and `helm-charts` require signed
-    commits. CodeQL scans the Admission Controller and SBOM Scanner code. `zizmor`
-    lints the GitHub Actions workflows of all components. OpenSSF Scorecard runs on
-    the Admission Controller repository.
+    commits. CodeQL scans all four core component repositories. `zizmor`
+    lints the GitHub Actions workflows of all components. OpenSSF Scorecard publishes
+    a result for the Admission Controller repository.
 
     **Materials.** The Security Hygiene answer above describes dependency tracking.
-    Every container image and binary ships with an SPDX SBOM. A Wasm policy
-    ships one when its release enables it.
+    Every container image and binary ships with an SPDX SBOM. The `kubewarden/policies`
+    release workflow attaches a signed SPDX SBOM to each policy release.
 
     **Build pipelines.** All builds run in GitHub Actions on GitHub-hosted runners,
     and every action is pinned to a commit SHA. One reusable workflow,
@@ -1008,7 +1012,8 @@ If this is the case for your project, please mark it as not-applicable (N/A) and
       published with `actions/attest`. Verify it with `gh attestation verify` or
       `cosign`.
     - Helm charts and binaries: SLSA Build Level 3 provenance.
-    - Wasm policies: signature only, no provenance attestation yet.
+    - Wasm policies: a signed OCI artifact and a signed SBOM. The policy release
+      workflow does not emit a build provenance attestation for the policy.
 
     Each component documents the verification commands:
     [Admission Controller](https://docs.kubewarden.io/admission-controller/latest/en/tutorials/verifying-kubewarden.html),

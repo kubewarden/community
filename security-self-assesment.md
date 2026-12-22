@@ -24,302 +24,450 @@
 |                   |                                                                                                                                                                                                                   |
 | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Assessment Stage  | Complete                                                                                                                                                                                                          |
-| Software          | Many repositories under https://github.com/kubewarden. See breakdown [here](https://github.com/kubewarden/community?tab=readme-ov-file#repositories).                                                             |
+| Software          | Many repositories under https://github.com/kubewarden. The four components live in [adm-controller](https://github.com/kubewarden/adm-controller), [network-enforcer](https://github.com/kubewarden/network-enforcer), [runtime-enforcer](https://github.com/kubewarden/runtime-enforcer) and [sbomscanner](https://github.com/kubewarden/sbomscanner). See the full breakdown [here](https://github.com/kubewarden/community?tab=readme-ov-file#repositories). |
 | Security Provider | Yes                                                                                                                                                                                                               |
-| Languages         | Rust, Go for main actors. Rust, Go, Rego, CEL, any language that compiles to Wasm for policies.                                                                                                                   |
+| Languages         | Rust, Go and C for the main components (C is for the Runtime Enforcer's eBPF programs). Rust, Go, Rego, CEL, or any language that compiles to WebAssembly, for Admission Controller policies.                   |
 | SBOM              | All Kubewarden [deliverables](https://docs.kubewarden.io/reference/artifacts) are accompanied with SBOM artifacts, shipped in their GitHub release and included in their OCI artifacts as layers when applicable. |
 
 #### Security links
 
-| Doc                          | URL                                                                                                                                           |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| Security overview            | [SECURITY.md](https://github.com/kubewarden/.github/blob/main/SECURITY.md)                                                                    |
-| Security disclosure          | [SECURITY.md](https://github.com/kubewarden/community/blob/main/SECURITY.md#reporting-a-vulnerability), https://docs.kubewarden.io/disclosure |
-| Threat model                 | https://docs.kubewarden.io/reference/threat-model                                                                                             |
-| Security file                | [SECURITY.md](https://github.com/kubewarden/.github/blob/main/SECURITY.md)                                                                    |
-| Default and optional configs | https://docs.kubewarden.io/howtos/security-hardening                                                                                          |
+| Doc                                      | URL                                                                                                                                           |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Security overview                         | [SECURITY.md](https://github.com/kubewarden/.github/blob/main/SECURITY.md)                                                                    |
+| Security disclosure                       | [SECURITY.md](https://github.com/kubewarden/community/blob/main/SECURITY.md#reporting-a-vulnerability), https://docs.kubewarden.io/disclosure |
+| Security file                              | [SECURITY.md](https://github.com/kubewarden/.github/blob/main/SECURITY.md)                                                                    |
+| Admission Controller security hardening   | https://docs.kubewarden.io/admission-controller/latest/en/howtos/security-hardening/security-hardening.html |
+| Admission Controller threat model          | https://docs.kubewarden.io/admission-controller/latest/en/reference/threat-model.html                                                        |
+| Network Enforcer threat model              | https://docs.kubewarden.io/network-enforcer/0.6/en/reference/threat-model.html |
+| Network Enforcer trust boundaries          | https://docs.kubewarden.io/network-enforcer/latest/en/explanations/architecture.html#_trust_boundaries |
+| Network Enforcer known limitations         | https://docs.kubewarden.io/network-enforcer/latest/en/reference/known_limitations.html                                                        |
+| Runtime Enforcer threat model              | https://docs.kubewarden.io/runtime-enforcer/0.13/en/reference/threat-model.html |
+| Runtime Enforcer trust boundaries          | https://docs.kubewarden.io/runtime-enforcer/latest/en/explanations/architecture.html#_trust_boundaries |
+| Runtime Enforcer known limitations         | https://docs.kubewarden.io/runtime-enforcer/latest/en/reference/known_limitations.html                                                        |
+| SBOM Scanner threat model                  | https://docs.kubewarden.io/sbom-scanner/1.0/en/reference/threat-model.html |
+| SBOM Scanner trust boundaries              | https://docs.kubewarden.io/sbom-scanner/latest/en/explanations/architecture.html#_trust_boundaries |
+| Verification of signatures and provenance  | [Admission Controller](https://docs.kubewarden.io/admission-controller/latest/en/tutorials/verifying-kubewarden.html), [Network Enforcer](https://docs.kubewarden.io/network-enforcer/latest/en/tutorials/verifying-network-enforcer.html), [Runtime Enforcer](https://docs.kubewarden.io/runtime-enforcer/latest/en/tutorials/verifying-runtime-enforcer.html), [SBOM Scanner](https://docs.kubewarden.io/sbom-scanner/latest/en/tutorials/verifying-sbom-scanner.html) |
 
 ### Overview
 
-Kubewarden is a Kubernetes Policy Engine. It aims to be the Universal Policy
-Engine for Kubernetes, by allowing the writing of its policies in languages that can
-be compiled to WebAssembly, and by being modular. Kubewarden offers flexibility
-for policy admission and enforcement in a Kubernetes environment.
+Kubewarden is a Kubernetes security platform with four independent components.
+The Admission Controller aims to be a universal policy engine for Kubernetes.
+You can write its policies in any language that compiles to WebAssembly.
+The Network Enforcer learns traffic patterns and turns them into network policies.
+The Runtime Enforcer stops unwanted processes from starting inside containers.
+The SBOM Scanner finds vulnerabilities in images, workloads and nodes.
 
 #### Background
 
-Kubewarden is a universal policy engine for Kubernetes, designed to simplify
-the adoption of policy-as-code in cloud-native environments. It allows users
-to write and enforce policies that govern the behavior and security of
-Kubernetes clusters. Kubewarden's diferentiator is the use of WebAssembly
-(Wasm) as the language of choice for the policies.
+Kubewarden began as a universal policy engine for Kubernetes, to simplify the
+adoption of policy-as-code in cloud-native environments. The **Admission
+Controller** lets you write and enforce policies that govern the behavior and
+security of Kubernetes clusters. Its differentiator is the use of WebAssembly
+(Wasm) as the language of choice for policies.
 
-Using WebAssembly allows policy authors to write policies in their preferred
-programming language (as long as it compiled into Wasm), keeping their
-tools and workflows. Kubewarden Policies are shipped in OCI repositories, since
-WebAssembly modules have first-class support as OCI artifacts. In addition,
-policies enjoy the sandboxing features of WebAssembly, providing an additional
-layer of security.
+Using WebAssembly lets policy authors write policies in their preferred
+programming language, as long as it compiles to Wasm, and keep their own
+tools and workflows. Kubewarden policies are shipped in OCI registries,
+because WebAssembly modules have first-class support as OCI artifacts. In
+addition, policies run inside a WebAssembly sandbox, which gives an extra
+layer of isolation. This means that policy users do not need to learn a new
+domain-specific language: they can reuse an existing one, such as Rego, or
+write policies in a general-purpose language.
 
-This means that policy users don't need to learn a new domain-specific
-language; they are free to reuse existing ones such as Rego, or use policies
-written in general-purpose languages.
+The platform has grown to cover more of the Kubernetes security lifecycle:
+
+- The **Network Enforcer** discovers network traffic inside a cluster and
+  turns the observed pattern into Kubernetes `NetworkPolicy` or Istio
+  `AuthorizationPolicy` objects, enforced by Cilium, Calico or Istio ambient
+  mode.
+- The **Runtime Enforcer** uses eBPF to stop a process from starting inside a
+  container when the process is not on the allow list for that workload. The
+  check runs in the kernel, before the process starts.
+- The **SBOM Scanner** scans container images in registries, running
+  workloads and cluster nodes. It generates a Software Bill of Materials
+  (SBOM) for each one, and scans the stored SBOM for vulnerabilities. When the
+  vulnerability database changes, it rescans the stored SBOM without pulling
+  the image again.
+
+The Network Enforcer and the Runtime Enforcer share one pattern: Learn, then
+Monitor, then Protect. A workload starts in Learn, where nothing is blocked.
+You promote it to Monitor, where a violation is reported but not blocked.
+Then you move it to Protect, where a violation is blocked. The SBOM Scanner
+does not block anything. It reports vulnerabilities for you to act on.
 
 The project aims to cater to various personas involved in Kubernetes
-management, from policy authors and cluster operators to integrators, providing
-a comprehensive solution for policy enforcement, security hardening, compliance
-auditing, and resource optimization in Kubernetes environments. Thanks to that,
-Kubewarden strives to be the universal policy engine of Kubernetes.
+management, from policy authors and cluster operators to platform engineers
+and integrators, by providing a comprehensive solution for admission control,
+network policy, process allow-listing, vulnerability management and
+compliance auditing in Kubernetes environments.
 
 #### Actors
 
-From a security perspective, the key technical actors are:
+From a security perspective, the key technical actors are grouped below.
+Shared actors interact with every component. The rest are specific to one
+component, because that is where they are isolated: each one runs under its
+own Service Account, with the smallest set of permissions that it needs, and
+no component shares credentials with another.
 
-1. **Kubewarden Controller**: manages Kubewarden Custom Resources, sets up secure
-   communication via TLS between components, and translates Kubewarden's
-   configuration into Kubernetes resources.
+**Shared actors**
 
+1. **Kubernetes API Server**: every component extends it with Kubernetes
+   Custom Resources. The Admission Controller and the SBOM Scanner also
+   register webhooks against it. The Network Enforcer and the Runtime
+   Enforcer register `ValidatingAdmissionPolicy` objects instead, which the
+   API server evaluates on its own, with no webhook to keep available.
+2. **cert-manager**: issues and renews the TLS certificates of the Network
+   Enforcer, the Runtime Enforcer and the SBOM Scanner. It is a required
+   prerequisite for these three components. The Admission Controller manages
+   its own certificates and does not depend on cert-manager.
+3. **OCI Registry**: stores and distributes Wasm policies for the Admission
+   Controller. The SBOM Scanner also reads container images from an OCI
+   registry to scan them, with credentials scoped to the namespace of each
+   `Registry` resource.
+4. **OpenTelemetry stack** (optional): every component can export metrics and
+   traces to it.
+
+**Admission Controller actors**
+
+1. **Kubewarden Controller**: manages Kubewarden Custom Resources, sets up
+   secure communication via TLS between components, and translates
+   Kubewarden's configuration into Kubernetes resources.
 2. **PolicyServer** (several): receives and validates Kubernetes admission
-   requests by executing Kubewarden policies. It runs as a separate Deployment
-   and communicates with the Kubernetes API server via webhooks.
+   requests by executing Kubewarden policies. It runs as a separate
+   Deployment and communicates with the Kubernetes API server via webhooks.
+   Each PolicyServer uses its own ServiceAccount.
+3. **Policies** in WebAssembly: isolated Wasm modules containing validation
+   or mutation logic, performing context-aware calls of the cluster, executed
+   in a sandboxed environment within the PolicyServer. A context-aware policy
+   must declare the resources it reads; the PolicyServer blocks access to any
+   resource that is not declared.
+4. **Audit Scanner**: a CronJob that independently inspects cluster resources
+   to identify policy violations, operating separately from the admission
+   control flow. It creates synthetic requests that are evaluated by the
+   PolicyServers. The results are saved into PolicyReport resources.
+5. **kwctl** CLI utility: a command-line tool to work with policies outside
+   the cluster. It pulls and pushes policies from and to OCI registries,
+   verifies policy signatures with Sigstore, inspects policy metadata, runs
+   policies outside the cluster, and scaffolds YAML manifests for Kubewarden
+   CRs.
+6. **Certificate Authority and TLS certificates**: generated and managed by
+   the Kubewarden Controller to secure communication between components,
+   with an expiry of one year by default, renewed automatically.
+7. **Policy Reporter and its UI** (optional): a separate interface for
+   visualizing PolicyReports, giving insight into compliance status and
+   policy violations.
 
-3. **Policies** in WebAssembly: isolated Wasm modules containing validation or
-   mutation logic, performing context-aware calls of the cluster, executed in a
-   sandboxed environment within the PolicyServer.
+**Network Enforcer actors**
 
-4. **Audit Scanner**: cronjob that independently inspects cluster resources to
-   identify policy violations, operating separately from the admission control
-   flow. It achieves this by creating synthetic requests that are evaluated by
-   the PolicyServers. The results get saved into PolicyReports CRs.
+1. **Controller**: a Deployment with leader election on by default. Only the
+   leader writes resources. It reads observed network flows and writes
+   `WorkloadNetworkPolicyProposal` and `WorkloadNetworkPolicy` custom
+   resources. Once a proposal is promoted, it writes native `NetworkPolicy`
+   or Istio `AuthorizationPolicy` objects, cluster-wide.
+2. **Network provider**: Cilium, Calico or Istio ambient mode. It enforces
+   the policies that the controller writes. If the controller stops, already
+   written policies stay in effect, because enforcement does not depend on
+   the controller.
+3. **Flow sources**: Hubble Relay (Cilium), Goldmane (Calico), or the Network
+   Enforcer's per-node ztunnel log reader (Istio). For Istio, the controller
+   collects events from the log reader over gRPC with mutual TLS by default.
+   For Cilium or Calico, the chart can grant the controller access to the
+   specific Secret that holds the provider's TLS credentials.
+4. **Two `ValidatingAdmissionPolicy` objects**: one restricts the promote
+   label on a proposal to `monitor` or `protect`; the other blocks changes to
+   a proposal's owner reference. Both fail closed.
 
-5. **Kubernetes API Server**: interacts with the PolicyServer through
-   ValidatingWebhookConfiguration and MutatingWebhookConfiguration
-   objects.
+**Runtime Enforcer actors**
 
-6. **OCI Registry**: stores and distributes Kubewarden policies as OCI artifacts,
-   separate from the cluster environment.
-7. **kwctl** CLI utility: command-line utility to interact with policies
-   outside the cluster. It uses the same libraries as the policy-server
-   binary. It:
+1. **Controller**: a Deployment with leader election on by default. It owns
+   `WorkloadPolicy` and `WorkloadPolicyProposal` custom resources. It does not
+   load eBPF programs itself.
+2. **Agent**: a DaemonSet, one Pod per node. It loads eBPF programs into the
+   kernel and plugs into the container runtime (containerd or CRI-O) through
+   the Node Resource Interface (NRI). It is the only actor that loads a
+   policy into the kernel. It needs the `BPF`, `PERFMON`, `SYS_RESOURCE` and
+   `SYS_PTRACE` capabilities and `hostPID`, but it is not a privileged
+   container.
+3. **`ValidatingAdmissionPolicy`**: protects the `runtimeenforcer.kubewarden.io/policy`
+   label. This label names the `WorkloadPolicy` that applies to the Pod.
+   Users cannot add, remove, or change the label after the Pod exists.
+4. **kubectl plugin and `wpgen`**: CLI tools. The kubectl plugin manages the
+   life cycle of a policy. `wpgen` drafts a `WorkloadPolicy` from container
+   images, before the workload runs.
 
-   - Pulls, pushes policies from and to OCI registries.
-   - Verifies policy integrity and authenticity using Sigstore when downloading
-     those policies.
-   - Inspects the policy metadata (policies binaries are annotated with
-     metadata). Annotates policy binaries with metadata. Metadata includes the
-     types of the Kubernetes resources the policy targets, and the policy
-     capabilities (mutating, context-aware, etc).
-   - Runs policies outside the cluster. Useful for developing, benchmarking
-     and testing policies in CI for example.
-   - Generates YAML manifests for the policy CRs of Kubewarden from the policy
-     metadata. This simplifies policy deployment.
+**SBOM Scanner actors**
 
-8. **Certificate Authority and TLS Certificates**: generated and managed by the
-   Kubewarden Controller to secure communication between components.
+1. **Controller**: manages the `Registry` and `WorkloadScanReport`
+   resources, and the cluster-scoped configuration resources
+   (`WorkloadScanConfiguration`, `NodeScanConfiguration`, `VEXHub`,
+   `NodeScanJob`). It is the only Service Account that can write a
+   `WorkloadScanReport` or a managed `Registry`; a webhook and a storage
+   admission plugin enforce this. It cannot read Secrets.
+2. **Storage component**: an aggregated API server, registered with an
+   `APIService`. It stores SBOMs and vulnerability reports outside etcd, and
+   delegates authentication and authorization to the Kubernetes API server.
+3. **Worker**: pulls jobs from a queue and scans container images and SBOMs.
+   For a private registry, a Kubernetes Secret stores the registry's credentials.
+   The `Registry` resource refers to that Secret in its own namespace. The worker
+   reads the credentials from the Secret to pull private images. Its Service
+   Account is the only one in the scanner with permission to read Secrets.
+   It needs cluster-wide `get` permission because it scans images for teams in
+   different namespaces.
+4. **Node worker**: a DaemonSet, deployed when node scanning is on. It runs
+   as root with the `DAC_READ_SEARCH` capability and a read-only mount of the
+   host root. It has no host network and no host PID namespace.
+5. **NATS** (with JetStream): the message broker between the controller, the
+   storage component and the workers. All components authenticate to it with
+   mutual TLS.
+6. **PostgreSQL**: stores SBOMs and vulnerability reports. The chart deploys
+   it with the CloudNativePG operator by default; you can use an external
+   instance instead.
+7. **Vulnerability database and VEX hubs**: external dependencies. The
+   project pulls Trivy databases from Aqua Security, and seeds two `VEXHub`
+   resources (Rancher and Aqua Security) that suppress vulnerabilities marked
+   as not exploitable.
+8. **MCP server** (optional, off by default): uses Basic Auth and TLS.
 
-9. **Policy Reporter & its UI**: provides a separate interface for
-   visualizing the PolicyReports, which provides insight on compliance status
-   and policy violations.
-
-10. **OpenTelemetry stack** (optional): Kubewarden exposes metrics and tracing
-    from the controller and its policy-servers into OpenTelemetry.
-
-Each of the in-cluster actors run in their own Deployments with a degree of
-isolation with compartmentalized functions, contributing to the security
-posture.
+Each actor runs in its own Deployment, DaemonSet or StatefulSet, with a
+degree of isolation that contributes to the security posture of the project.
 
 #### Actions
 
 Here are the key actions and interactions between Kubewarden actors, focusing
-on security checks and sensitive data handling:
+on security checks and sensitive data handling. The Admission Controller
+actions are described step by step. The other three components are
+summarized here; see the linked documentation and the [General Technical
+Review](https://github.com/kubewarden/community/blob/main/general-technical-questions.md)
+for the full detail.
 
-1. Deploying the Kubewarden stack:
-   Installing its Helm charts, `kubewarden-crds`, `kubewarden-controller`. The
-   `kubewarden-defaults` chart is optional and provides a default PolicyServer and
-   recommended policies. Configuration can be used for production deployments (the
-   controller can create PodDisruptionBudgets, affinity, limits, set the
-   recommended policies in enforce mode, mutual TLS with the API server and within
-   components, etc).
+**Admission Controller**
+
+1. Deploying the stack:
+   Installing the `admission-controller` Helm chart, which installs the CRDs,
+   the controller, the audit scanner and a default PolicyServer. Configuration
+   can be used for production deployments (the controller can create
+   PodDisruptionBudgets, affinity, limits, set the recommended policies in
+   enforce mode, mutual TLS with the API server and within components, etc).
 2. Access Control:
-   Kubewarden controller and PolicyServers come by default with sane RBAC.
-   PolicyServers by default have a ServiceAccount with readonly access for the
-   context-aware feature. The Kubewarden operator controls what [a policy can
-   access](https://deploy-preview-562--docs-kubewarden-io.netlify.app/next/explanations/context-aware-policies)
-   via said ServiceAccount. The Audit Scanner feature can also be fine-tuned.
-
+   The Kubewarden controller and PolicyServers come with sane RBAC by
+   default. PolicyServers by default have a ServiceAccount with read-only
+   access for the context-aware feature. The Kubewarden operator controls
+   what [a policy can
+   access](https://docs.kubewarden.io/admission-controller/latest/en/explanations/context-aware-policies.html)
+   via that ServiceAccount. The Audit Scanner feature can also be fine-tuned.
 3. Handling of Certificate Authorities and certificates:
-   - Upon first install `kubewarden-controller` Helm chart will create the
-     Certificate Authority used by the controller to register the Webhooks against
-     the API server for reconciling Kubewarden CRs.
+   - Upon first install, the `admission-controller` Helm chart creates the
+     Certificate Authority that the controller uses to register webhooks
+     against the API server.
    - The controller generates and manages the TLS certificates for secure
-     communication between components. They have an expiry of 1 year, configurable.
-   - Certificate Authority and certificates are renewed and propagated
+     communication between components, with an expiry of one year,
+     configurable.
+   - The Certificate Authority and certificates are renewed and propagated
      automatically by the controller.
-   - The project supports custom CAs. PolicyServers can be configured via its
-     spec, and the use of sources.yaml for `kwctl` and the PolicyServers.
-4. The kubewarden-controller reconciles the desired PolicyServers.
-   This entails:
-
-   1. Instantiate a policy-server Deployment.
-   2. Create/Update ConfigMap associated with the PolicyServer that contains a
-      list of all policies currently bound to the PolicyServer.
-   3. The policy-server binary downloads all policies from the OCI registry
-      (optionally verifying its signatures).
-   4. The policy-server binary validates each of the configured policy settings
-      by invoking the `validate_setting` of each policy. This ensures the
-      policy is working as intended.
+   - The project supports custom CAs, configured via the PolicyServer spec
+     and via `sources.yaml` for `kwctl` and the PolicyServers.
+4. The controller reconciles the desired PolicyServers:
+   1. Instantiate a PolicyServer Deployment.
+   2. Create or update the ConfigMap that lists the policies bound to that
+      PolicyServer.
+   3. The policy-server binary downloads all policies from the OCI registry,
+      optionally verifying their Sigstore signatures.
+   4. The policy-server binary validates each policy's settings by invoking
+      its `validate_setting` function.
    5. The policy-server binary spawns a pool of worker threads to evaluate
-      requests for the policies.
-   6. The policy-server binary starts an HTTPS server and reports it's ready
-      via the readiness probe.
-   7. Once the policy-server is ready, the controller changes the PolicyServer Status, and creates/updates
-      ValidatingWebhookConfiguration and MutatingWebhookConfiguration against
-      the Kubernetes API server that point to the Service that corresponds to the PolicyServer.
+      requests.
+   6. The policy-server binary starts an HTTPS server and reports readiness.
+   7. Once ready, the controller updates the PolicyServer status and
+      creates or updates the `ValidatingWebhookConfiguration` and
+      `MutatingWebhookConfiguration` objects that point to it.
 
-   Updates to the PolicyServer Deployments happen via a Rollout, where the
-   Webhooks point to the old Deployment until the new Deployment is ready.
-
-   While this has served well so far, we plan to revise the lifecycle of
-   policies and policy servers to allow users to better monitor the status of
-   policies, and perform rollbacks to previous policy versions. This is
-   explained in
-   [RFC-22](https://github.com/kubewarden/rfc/blob/main/rfc/0022-policy-lifecycle.md).
-
+   Updates roll out via a Kubernetes rolling update: the webhooks keep
+   pointing at the old Deployment until the new one is ready.
 5. Generating a YAML manifest from a Wasm policy:
-   Using `kwctl`, one pulls the Wasm module from the OCI registry. Then one
-   verifies the policy Sigstore signature with `kwctl`, and uses `kwctl` to
-   scaffold a YAML manifest from the desired policy. Then `kubectl apply`ies
-   the YAML manifest.
+   `kwctl` pulls the Wasm module from the OCI registry, verifies its
+   Sigstore signature, and scaffolds a YAML manifest. You apply it with
+   `kubectl apply`.
+6. Policy execution for admission control:
+   1. The Kubernetes API Server sends an admission request to the
+      policy-server binary via a webhook.
+   2. The policy-server validates the request format and authenticity.
+   3. The policy-server executes the relevant Wasm policies in a sandbox. A
+      mutating policy returns a changed admission request.
+   4. The policy-server returns the admission decision: accept or reject.
+7. Policy execution for context-aware calls:
+   Same as above, except the policy-server queries the API server to learn
+   the state of the cluster, through the ServiceAccount of the PolicyServer
+   (read-only by default). A query for a resource that the policy did not
+   declare is blocked and reported to administrators.
+8. Audit Scanning:
+   1. The Audit Scanner CronJob triggers, creating a Pod that runs the
+      audit-scanner binary.
+   2. The audit-scanner queries the cluster and creates tuples of resources
+      and the policies that apply to them.
+   3. It queries the cluster via its own ServiceAccount, by default bound to
+      the `view` ClusterRole and an `audit-scanner-cluster-role` with
+      read-write access to Kubewarden resources and PolicyReports.
+   4. It creates [synthetic
+      requests](https://docs.kubewarden.io/admission-controller/latest/en/explanations/audit-scanner/index.html)
+      and sends them to the PolicyServers.
+   5. It saves the results into PolicyReports from the openreports.io
+      project, deleting old PolicyReports first on each run.
+9. Secure Communication:
+   The controller generates and manages TLS certificates. Components use
+   them for encrypted communication. You can enable mutual TLS, or use
+   NetworkPolicies and a CNI, for authentication and encryption.
+10. Monitoring and Reporting:
+    The Policy Reporter UI collects data from PolicyReports and presents
+    compliance status and policy violations in a read-only interface.
 
-6. The kubewarden-controller reconciles a Policy:
-   The controller updates the ConfigMap associated to the PolicyServer where
-   the policy is scheduled, and performs a Rollout of the Deployments associated
-   with that PolicyServer.
+**Network Enforcer**
 
-7. Policy execution for usual Admission Control:
+1. Learn: the controller reads the network flows that the provider reports
+   and writes a `WorkloadNetworkPolicyProposal` per workload. Nothing is
+   blocked.
+2. Promote: a namespace owner reviews a proposal and sets a label to promote
+   it to `monitor` or `protect`. Two `ValidatingAdmissionPolicy` objects
+   guard this step: one restricts the label value, the other blocks changes
+   to the proposal's owner reference.
+3. Monitor: the controller writes the native policy objects, but violations
+   are only reported, not blocked.
+4. Protect: the controller writes the same objects in enforcing mode. The
+   CNI or the mesh blocks traffic that does not match, and reports the
+   violation. If the controller is down, already written policies stay
+   enforced; only the Learn and Monitor phases pause.
 
-   1. Kubernetes API Server sends admission requests to the policy-server
-      binary via webhooks.
-   2. policy-server validates the request format and authenticity.
-   3. policy-server executes relevant WebAssembly policies in a sandboxed
-      environment. if the policy is a mutating one, the end result is a changed
-      admission request.
-   4. policy-server returns admission decision to the API Server, with the
-      decision to accept or reject the request.
+See the [Network Enforcer
+architecture](https://docs.kubewarden.io/network-enforcer/latest/en/explanations/architecture.html)
+and [quickstart](https://docs.kubewarden.io/network-enforcer/latest/en/quickstart.html).
 
-8. Policy execution for context-aware calls:
+**Runtime Enforcer**
 
-   It is the same process as a normal execution, with the difference that the
-   policy-server performs queries to the API server to learn about the state of
-   the cluster. This queries are done with a Kubernetes client, and via the
-   ServiceAccount that the PolicyServer was configured with. By default,
-   readonly access is provided.
-   In addition, each policy has a `spec.contextAwareResources` field that lists
-   which resources from the cluster the policy is allowed to query about. In
-   case that a policy Wasm module tries to access resources that the Policy CR
-   didn't declare in its `spec.contextAwareResources`, that query is blocked
-   and reported to the administrators.
+1. Learn: the agent records which binaries start inside a Pod, at the
+   container level, and the controller writes a `WorkloadPolicyProposal`.
+2. Promote: an application team reviews the proposal and sets a label to
+   promote it. A `ValidatingAdmissionPolicy` makes the policy label on a
+   running Pod immutable.
+3. Monitor: any process is allowed to start, but a violation is reported.
+4. Protect: the agent blocks a process that is not on the allow list, before
+   it starts, and reports the violation. A Pod that references a missing
+   policy does not start, unless `agent.nriFailopen=true` is set.
 
-9. Audit Scanning:
+See the [Runtime Enforcer
+architecture](https://docs.kubewarden.io/runtime-enforcer/latest/en/explanations/architecture.html)
+and [quickstart](https://docs.kubewarden.io/runtime-enforcer/latest/en/quickstart.html).
 
-   1. The Audit Scanner CronJob triggers, creating a Pod with the audit-scanner
-      binary.
-   2. The audit-scanner binary queries the cluster and creates tuples of
-      resources and the policies that apply to those resources.
-   3. It queries the cluster via its default ServiceAccount, which by
-      default is bound to the ClusterRoles `view` (read-only of most objects
-      besides Secres, Roles, or RoleBindings) and `audit-scanner-cluster-role`
-      (read-write access to Kubewarden resources and PolicyReports). The SA is
-      configurable.
-   4. The audit-scanner binary creates [synthetic
-      requests](https://docs.kubewarden.io/explanations/audit-scanner), and
-      sends them to the policy servers.
-      Some [limitations
-      apply](https://docs.kubewarden.io/explanations/audit-scanner/limitations)
-      (e.g: policies relaying on external data, or user and user group info).
-   5. The audit-scanner collects all the results and saves them in
-      PolicyReports from the openreports.io project, deleting old PolicyReports
-      on each run first.
-      This ensures that PolicyReports results are as up-to-date as possible.
+**SBOM Scanner**
 
-10. Secure Communication:
+1. You create a `Registry` resource, with credentials read from a Secret in
+   the same namespace. Cross-namespace Secret references are not permitted.
+2. You create a `ScanJob`, or a scan runs on the interval set on a
+   `WorkloadScanConfiguration` or `NodeScanConfiguration`.
+3. A worker pulls the job, generates an SBOM for the image or node, and
+   stores it through the storage component.
+4. The worker scans the stored SBOM against the vulnerability database and
+   VEX hubs, and writes a `WorkloadScanReport`.
+5. When the vulnerability database changes, the stored SBOM is rescanned
+   without pulling the image again, so results stay current.
 
-    - Kubewarden Controller generates and manages TLS certificates.
-    - Components use these certificates for encrypted communication.
-    - If needed, one can enable mutual TLS or use NetworkPolicies and a CNI to
-      ensure authentication and encrypted communication.
-
-11. Monitoring and Reporting:
-
-    - Policy Reporter UI collects data from PolicyReports.
-    - UI presents compliance status and policy violations in a secure,
-      read-only interface.
+See the [SBOM Scanner
+architecture](https://docs.kubewarden.io/sbom-scanner/latest/en/explanations/architecture.html)
+and [quickstart](https://docs.kubewarden.io/sbom-scanner/latest/en/quickstart.html).
 
 #### Goals
 
 Kubewarden intends to:
 
+- Show administrators which network flows violate policy and which processes the
+  Runtime Enforcer blocks. Report known vulnerabilities in images that workloads
+  use. Report admission policy violations, including those in existing resources.
+- Cover the Kubernetes security lifecycle with independent components:
+  admission control (Admission Controller), network policy (Network
+  Enforcer), process allow-listing (Runtime Enforcer) and vulnerability
+  management (SBOM Scanner). You install only the components you need.
 - Be the Universal Policy Engine for Kubernetes by simplifying adoption of
-  Policy As Code in cloud-native environments. Provide security hardening,
-  continous compliance auditing, and resource optimization for Kubernetes
+  Policy as Code in cloud-native environments. Provide security hardening,
+  continuous compliance auditing, and resource optimization for Kubernetes
   clusters.
-- Enable writing policies in any programming language that generates
-  WebAssembly binaries.
-  - Allow reuse of policies from other policy engines without rewriting them.
-    For example reusing Rego policies from OPA & Gatekeeper, or using our
-    experimental `kyverno-dsl-policy` policy.
-  - Distribute policies using OCI compliant registries.
-  - Provide a stable API for policy development, and SDKs for popular languages.
-- Enhance security by verifying policies using SLSA, as well as Kubernetes
-  resources.
-- Cater to various personas in an organization, including Policy Users, Policy
-  Developers, Policy Distributors, Cluster Operators, and Kubewarden Integrators.
-- Foster transparency, collaboration, and improvement through CNCF membership
-  and an open-source community.
+- Enable writing Admission Controller policies in any programming language
+  that compiles to WebAssembly.
+  - Allow reuse of policies from other policy engines without rewriting
+    them. For example, reusing Rego policies from OPA & Gatekeeper, Kubernetes
+    `ValidatingAdmissionPolicy` CEL expressions, or the experimental
+    `kyverno-dsl-policy` policy.
+  - Distribute policies using OCI-compliant registries.
+  - Provide a stable API for policy development, and SDKs for popular
+    languages.
+- Enhance security by verifying policies using SLSA and Sigstore, as well as
+  Kubernetes resources.
+- Give the Network Enforcer and the Runtime Enforcer a Learn, Monitor, Protect
+  path, so you observe a workload before you enforce anything against it.
+- Enforce process allow-listing in the kernel with the Runtime Enforcer, so a
+  disallowed process never starts, instead of being detected afterward.
+- Give the SBOM Scanner a single source of truth per image and node, so a
+  vulnerability database update rescans stored data instead of re-pulling
+  every image.
+- Cater to various personas in an organization, including Policy Users,
+  Policy Developers, Policy Distributors, Cluster Operators, Platform
+  Engineers and Kubewarden Integrators.
+- Foster transparency, collaboration, and improvement through CNCF
+  membership and an open-source community.
 - Maintain a collection of useful policies, shipped via ArtifactHub.
-- Be able to run policies and the policy-server binary outside of the cluster
-  (see ["raw policies"](https://docs.kubewarden.io/howtos/raw-policies)).
+- Be able to run policies and the policy-server binary outside the cluster
+  (see ["raw policies"](https://docs.kubewarden.io/admission-controller/latest/en/howtos/raw-policies.html)).
 
 #### Non-goals
 
-Kubewarden doesn't intend to:
+Kubewarden does not intend to:
 
 - Replace Kubernetes built-in security features, but complement them:
-  - We provide migration from PSPs.
-  - One can re-use ValidatingAdmissionPolicies and CEL policies with our
-    `cel-policy`.
-  - Kubewarden policies can be mutating, while Pod Security Admission cannot.
-  - Kubewarden policies benefit from the Kubewarden stack features (audit
-    scanner, telemetry, CRD management).
-- Provide runtime security like intrusion detection or runtime container
-  isolation.
-- Provide host system protection of clusters.
-- Provide infinite policy execution flexibility. To prevent DoS attacks,
-  policies' processing times are limited.
+  - The Admission Controller provides migration from PSPs, and can reuse
+    `ValidatingAdmissionPolicy` CEL policies with its `cel-policy`. Its
+    policies can mutate requests, while Pod Security Admission cannot.
+  - The Network Enforcer writes native `NetworkPolicy` and Istio
+    `AuthorizationPolicy` objects; it does not replace the CNI or the mesh
+    that enforces them.
+  - The Runtime Enforcer blocks process execution with eBPF; it is not a
+    general intrusion-detection system, and it does not replace container
+    runtime isolation (namespaces, cgroups) provided by the kernel and the
+    container runtime.
+  - The SBOM Scanner reports vulnerabilities; it does not patch them or
+    replace a registry's own scanning features.
+- Provide host system protection of clusters, beyond the read-only host
+  access that the Runtime Enforcer agent and the SBOM Scanner node worker use
+  to do their job.
+- Provide infinite policy execution flexibility. To prevent denial-of-service
+  attacks, Admission Controller policy processing times are limited.
+
+Each component also documents its own non-goals in detail:
+
+- [Admission Controller non-goals](https://docs.kubewarden.io/admission-controller/latest/en/use-cases.html#_non_goals)
+- [Network Enforcer non-goals](https://docs.kubewarden.io/network-enforcer/latest/en/use-cases.html#_non_goals)
+- [Runtime Enforcer non-goals](https://docs.kubewarden.io/runtime-enforcer/latest/en/use-cases.html#_non_goals)
+- [SBOM Scanner non-goals](https://docs.kubewarden.io/sbom-scanner/latest/en/use-cases.html#_non_goals)
 
 ### Self-assessment use
 
 This self-assessment is created by the Kubewarden team to perform an internal
 analysis of the project's security. It is not intended to provide a security
-audit of Kubewarden, or function as an independent assessment or attestation of
-Kubewarden's security health.
+audit of Kubewarden, or function as an independent assessment or attestation
+of Kubewarden's security health.
 
-This document serves to provide Kubewarden users with an initial understanding
-of Kubewarden's security, where to find existing security documentation,
-Kubewarden plans for security, and general overview of Kubewarden security
-practices, both for development of Kubewarden as well as security of
-Kubewarden.
+This document serves to provide Kubewarden users with an initial
+understanding of Kubewarden's security, where to find existing security
+documentation, Kubewarden's plans for security, and a general overview of
+Kubewarden security practices, both for the development of Kubewarden and the
+security of Kubewarden.
 
 This document provides the CNCF TAG-Security with an initial understanding of
-Kubewarden to assist in a joint-assessment, necessary for projects under
-incubation. Taken together, this document and the joint-assessment serve as a
-cornerstone for if and when Kubewarden seeks graduation and is preparing for a
+Kubewarden to assist in a joint assessment, necessary for projects under
+incubation. Taken together, this document and the joint assessment serve as a
+cornerstone for if and when Kubewarden seeks graduation and prepares for a
 security audit.
 
 ### Security functions and features
 
-Depending on the role, we differentiate our components between "core" "infra",
-"policies", "SDKs", etc. See the
+Depending on the role, we differentiate our components between "core",
+"infra", "policies", "SDKs", etc. See the
 [README.md](https://github.com/kubewarden/community/blob/main/README.md#repositories)
 on this repository.
 
@@ -330,63 +478,114 @@ to signify maturity for our components and repositories in the
 
 Critical ["core"
 components](https://github.com/kubewarden/community/blob/main/README.md#core)
-comprise the Kubewarden stack. They have been used for threat modeling.
+comprise the Kubewarden stack: the Admission Controller, the Network
+Enforcer, the Runtime Enforcer and the SBOM Scanner. Each component has a
+threat model. The Admission Controller uses the Kubernetes SIG Security
+Admission Control Threat Model as its basis. See [Security links](#security-links)
+for the four models.
 
-The rest are of components listed there are security relevant, for example
-policies maintained by the Kubewarden team. They are part of the threat
-modeling with lowered expectations (as they are sandboxed, for example all
-policies given they are WebAssembly modules).
+#### Critical security features
 
-On "policies" components, one should make a special mention to those
-implementing DSLs whose attack surface is greater. To date these are the
-cel-policy and the kyverno-dsl-policy.
+- **Admission Controller**: the WebAssembly sandbox isolates a policy from
+  the host and from other policies. A context-aware policy can read only the
+  resources it declares.
+- **Network Enforcer**: the controller never blocks traffic on its own; it
+  only writes native policy objects, and the CNI or the mesh enforces them.
+  Promotion from Learn to Protect needs an explicit label, guarded by a
+  `ValidatingAdmissionPolicy`.
+- **Runtime Enforcer**: the agent enforces in the kernel, before a process
+  starts, so there is no window where a disallowed process runs. The agent
+  fails closed by default: a Pod that references an unknown policy does not
+  start.
+- **SBOM Scanner**: only the worker Service Account can read Secrets, and
+  only to fetch `Registry` credentials. Only the controller Service Account
+  can write a `WorkloadScanReport` or a managed `Registry`. The storage
+  component delegates authentication and authorization to the Kubernetes API
+  server.
+
+#### Security-relevant configuration
+
+These configuration values loosen security defaults. None takes effect
+unless you set it.
+
+- **Admission Controller**: `insecureSources`, to pull policies from an
+  untrusted or plain-text registry.
+- **Network Enforcer**: `controller.provider.cilium.tls.mode=insecure`, to
+  connect to Hubble Relay in plain text.
+- **Runtime Enforcer**: `agent.nriFailopen=true`, to let a Pod start even
+  when it references an unknown policy.
+- **SBOM Scanner**: `spec.insecure: true` on a `Registry`, to skip TLS
+  certificate verification; `mcp.disableTLS=true`, to serve the MCP server
+  over plain HTTP.
+
+The rest of the components listed in the README are security relevant, for
+example policies maintained by the Kubewarden team. They are part of the
+threat modeling with lowered expectations, because they run inside the
+WebAssembly sandbox.
+
+On "policies" components, one should make a special mention of those
+implementing DSLs whose attack surface is greater. To date, these are the
+`cel-policy` and the `kyverno-dsl-policy`.
 
 Other components such as "policies SDKs", "policy templates" and "special"
 helpers are not consumed when deploying Kubewarden.
 
 Nevertheless, all components ("core", "policies", "policies SDKs", "policy
-templates", "special", and others) receive maintenance according to their status.
+templates", "special", and others) receive maintenance according to their
+status.
 
 ### Project compliance
 
-To date, we haven't formally certified Kubewarden to meet any security
-standards (such as PCI-DSS, COBIT, ISO, GDPR, etc.).
+To date, we have not formally certified Kubewarden against any security
+standard (such as PCI-DSS, COBIT, ISO, GDPR, etc.).
 
-However, policies from our catalog can be used for providing certification of
-other workloads in Kubernetes clusters. Some policies ship with metadata
-annotations in the form of `io.kubewarden.policy.standards.*` (example,
-[`io.kubewarden.policy.standards.soc2-type-i:
+However, policies from our catalog can help certify other workloads in
+Kubernetes clusters. Some policies ship with metadata annotations in the
+form `io.kubewarden.policy.standards.*` (for example, [`io.kubewarden.policy.
+standards.soc2-type-i:
 soc2-type-i.2.1.1`](https://github.com/kubewarden/rego-policies-library/blob/main/policies/ControllerAffinityNodeSelector/metadata.yml#L29)).
-These annotations are used by `kwctl` when scaffolding the custom resource as
-Kubernetes annotations.
+`kwctl` turns these annotations into Kubernetes annotations when it
+scaffolds the custom resource.
 
 ### Secure development practices
 
 #### Development Pipeline
 
-For our "core" stable components, our "policy" stable components (see previous
-"security functions and features" subsection), plus others (on a best-effort
-basis), we ensure the following.
+For our "core" stable components, our "policy" stable components (see the
+previous "Security functions and features" section), plus others on a
+best-effort basis, we ensure the following.
 
-Our development pipeline is [SLSA v1.0 L3](https://slsa.dev/spec/v1.0/levels#build-l3) ready:
+Our development pipeline targets [SLSA Build Level 3](https://slsa.dev/spec/v1.2/build-requirements):
 
-- Build platform and pipelines run on dedicated infrastructure, where the runs
-  don't influence one another and are tamper-proof.
-- We provide digitally signed build immutable artifacts and provenance.
+- Build platforms and pipelines run on dedicated infrastructure, where one
+  run cannot influence another, and the pipeline is tamper-proof.
+- Every container image of the four components, every Helm chart and every
+  binary ships with a digitally signed, immutable artifact and a provenance
+  attestation. The [policies release workflow](https://github.com/kubewarden/policies/blob/main/.github/workflows/release.yml)
+  signs the Wasm policy in the registry and attaches a signed SBOM to each
+  GitHub release. The workflow does not emit a build provenance attestation
+  for the policy.
 
-In addition, we provide Software Bill of Materials for our deliverables.
+In addition, we provide a Software Bill of Materials for our deliverables.
 
-Committers require cryptographically signed commits, and Developer Certificate
-of Origin. We require Pull Requests to be reviewed and merged by at least 1
-maintainer. We strive to have [~70% of code
-test](https://app.codecov.io/github/kubewarden/) coverage for our main
-repositories. We adhere by OpenSSF practices. We create ["tech-debt"
+The component repositories and `helm-charts` require signed commits. We also
+require a Developer Certificate of Origin. At least one maintainer must review
+and merge each pull request.
+We strive for roughly 70% code [test
+coverage](https://app.codecov.io/github/kubewarden/) on our main
+repositories. CodeQL scans all four core component repositories.
+`zizmor` lints the GitHub Actions workflows of all components. OpenSSF Scorecard
+publishes a result for the [Admission Controller repository](https://scorecard.dev/viewer/?uri=github.com/kubewarden/adm-controller).
+We adhere to OpenSSF best practices. We
+create ["tech-debt"
 issues](https://github.com/orgs/kubewarden/projects/6/views/9) and work on at
-least 1 of them per sprint. We have automated checks for vulnerabilities via
-using Dependabot.
+least one per sprint. We use Renovate and Updatecli, together with GitHub's
+dependency scanning and language-specific tools (`cargo-audit` for Rust,
+`govulncheck` for Go), to track and update dependencies and catch known
+vulnerabilities automatically.
 
-From time to time, we perform an audit of the GitHub Actions we use throughout
-our repositories (see [here](https://github.com/kubewarden/kubewarden-controller/issues/1057)).
+We use as few GitHub Actions as possible. We review the actions we add and
+[audit the actions we use](https://github.com/kubewarden/adm-controller/issues/1057).
 
 ### Communication Channels.
 
@@ -401,24 +600,52 @@ Communication:
 
 - Internal. By default and when possible, team members strive to communicate
   in the open channels.
-- Inbound. Users and prospective users get in contact with us via the slack
+- Inbound. Users and prospective users get in contact with us via the Slack
   channels and our monthly Kubewarden Office calls.
-- Outbound. We post announcements on the `#kubewarden` Slack channel, and we have
-  several blog posts per month under https://kubewarden.io/blog.
+- Outbound. We post announcements on the `#kubewarden` Slack channel, and we
+  publish several blog posts per month under https://kubewarden.io/blog.
 
 ### Ecosystem
 
 #### Kubernetes integration
 
-Provided by Kubewarden's Helm charts, which install `kubewarden-controller` and CRD definitions.
+The Admission Controller, Network Enforcer, Runtime Enforcer and SBOM
+Scanner each install through their own Helm chart, which installs their CRDs
+and workloads.
+
+#### Network providers
+
+The Network Enforcer runs on top of Cilium, Calico or Istio ambient mode. It
+reports flows through Hubble Relay, Goldmane, or ztunnel access logs.
+
+#### Container runtime integration
+
+The Runtime Enforcer plugs into containerd or CRI-O through the Node
+Resource Interface (NRI), and into the kernel through eBPF.
+
+#### Certificates and storage
+
+cert-manager issues and rotates certificates for the Network Enforcer, the
+Runtime Enforcer and the SBOM Scanner. The SBOM Scanner needs PostgreSQL.
+You can use CloudNativePG to deploy PostgreSQL or supply your own PostgreSQL
+instance. The SBOM Scanner chart also includes NATS with JetStream.
+
+#### Vulnerability data
+
+The SBOM Scanner pulls Trivy vulnerability databases from Aqua Security, and
+supports VEX (Vulnerability Exploitability eXchange), KEV and EPSS to reduce
+false positives and prioritize vulnerabilities.
 
 #### OpenTelemetry integration
 
-Kubewarden components expose metris and tracing via OpenTelemetry endpoints.
+Kubewarden components expose metrics and tracing via OpenTelemetry
+endpoints.
 
 #### GitOps
 
-Kubewarden documentation lists ArgoCD and Fleet how-tos.
+Each Kubewarden component supports GitOps. You can keep its Helm and Kubernetes
+configuration in Git and use a GitOps tool to apply changes to the cluster.
+Kubewarden documentation lists ArgoCD, Flux and Fleet how-tos.
 
 ### Security issue resolution
 
@@ -437,13 +664,15 @@ Kubewarden documentation lists ArgoCD and Fleet how-tos.
 
 #### Known Issues Over Time
 
-We publish our security advisories via the "security advisory" feature of GitHub.
-We also explain them in our release blog posts ([example](https://www.kubewarden.io/blog/2025/01/kubewarden-1-21-release/)).
-List of issues to this date:
+We use GitHub to manage security advisories. Each repository lists its public
+advisories on GitHub:
 
-- [GHSA-5877-g4h3-mf3c](https://github.com/kubewarden/helm-charts/security/advisories/GHSA-5877-g4h3-mf3c)
-- [CVE-2025-24376](https://github.com/kubewarden/kubewarden-controller/security/advisories/GHSA-fc89-jghx-8pvg)
-- [CVE-2025-24784](https://github.com/kubewarden/kubewarden-controller/security/advisories/GHSA-756x-m4mj-q96c)
+- [Admission Controller](https://github.com/kubewarden/adm-controller/security/advisories)
+- [Network Enforcer](https://github.com/kubewarden/network-enforcer/security/advisories)
+- [Runtime Enforcer](https://github.com/kubewarden/runtime-enforcer/security/advisories)
+- [SBOM Scanner](https://github.com/kubewarden/sbomscanner/security/advisories)
+- [Helm charts](https://github.com/kubewarden/helm-charts/security/advisories)
+- [Policy catalog](https://github.com/kubewarden/policies/security/advisories)
 
 #### OpenSSF Best Practices
 
@@ -451,105 +680,23 @@ Kubewarden passes the [Open SSF Best Practices](https://www.bestpractices.dev/en
 https://www.bestpractices.dev/en/users/23101
 
 Kubewarden is also in
-[CLOMonitor](https://clomonitor.io/projects/cncf/kubewarden), and we strive to
-have 100% coverage.
+[CLOMonitor](https://clomonitor.io/projects/cncf/kubewarden), and we strive
+for 100% coverage.
 
-#### Adopters and Case Studies
+#### Adopters and personas
 
-We maintain a list of adopters in the [ADOPTERS.md](./ADOPTERS.md) file of this
-repository.
+See [ADOPTERS.md](./ADOPTERS.md) for a list of Kubewarden adopters.
+The personas pages explain who uses each component and what they do:
 
-Example case studies:
-
-- Case A: as a Kubernetes operator, I want to ensure my cluster is safe and
-  compliant.
-
-  I deploy Kubewarden and its default configuration with its
-  `kubewarden-defaults` Helm chart, in the `kubewarden` Namespace. This deploys a
-  default PolicyServer and recommended ClusterAdmissionPolicies in the
-  `kubewarden` namespace, solely under the control of the Kubernetes operator.
-
-  As an operator, I can add more PolicyServers under a managed Namespace
-  (such as `kubewarden`) to distribute load and fault tolerance.
-
-  The operator can deploy more ClusterAdmissionPolicies and ClusterAdmissionPolicyGroups
-  that check the totality of the Kubernetes resources, for any type of
-  operation (GET, CREATE, UPDATE, PATCH, DELETE, PROXY). This ensures operations into the
-  cluster are safe and compliant. This includes security, compliance (to
-  industry standards or company regulations), resource optimization (via
-  mutating policies), governance of Kubernetes environments (via labels and
-  naming conventions), best practices, image verification, etc.
-
-  There will be changes in security expectations in the future. 
-  What was previously correct to be deployed in the cluster may no longer be correct. 
-  Yet Kubewarden has already accepted those operations in the cluster. In these situations the operator can deploy the Audit
-  Scanner feature, a CronJob that runs periodically and evaluates the existing
-  resources in the cluster. This ensures the cluster is safe and compliant even
-  over time.
-
-  The operator can configure some or all the policies in `monitor` mode instead
-  of `protect` mode, to learn from the state of the cluster without blocking operations.
-
-  As usual, the operator can receive information from policies and the Kubewarden stack
-  by consuming logs and OpenTelemetry information for metrics and tracing.
-
-- Case B: As a Kubernetes operator, I want to provide a framework to my
-  Kubernetes users so they can self-service in their Namespaces.
-
-  As an operator, I deploy Kubewarden as in Case A for a set of policies of my choosing.
-  This provides me with safe baseline in the cluster, that other users cannot evade.
-
-  In addition to Case A, I have different personas per Namespaces: perhaps
-  teams, team administrators, test deployments, etc.
-  I allow each Namespace administrator to self-service by letting them deploy
-  PolicyServers in their Namespace, along with namespaced AdmissionPolicies and
-  AdmissionPolicyGroups. This architecture means that they are in control of
-  their PolicyServer and policies, the policies only apply to their Namespace,
-  and the resource usage is contained also to their Namespace.
-
-  This also allows the operator to segregate noisy tenants, reserving
-  performant PolicyServers for those tenants and tasks that need high
-  throughput and low latency for example.
-
-- Case C: As a policy author, I want to use the tools and languages that I know
-  to write new policies.
-
-  Kubewarden achieves this by supporting any language that compiles to
-  WebAssembly as possible target languages for policies. This means that policy authors
-  can reuse their workflows (`git`, CI, editors, peer reviews, etc), and tools:
-  languages, language libraries, testing harnesses and frameworks, etc.
-
-  This allows re-using Domain Specific Languages (like Rego, CEL, Kyverno's
-  YAML+macros) or general-purpose languages (like Go, Rust, C#, Javascript, any
-  that compiles to Wasm). Kubewarden provides [SDKs](https://docs.kubewarden.io/tutorials/writing-policies) for some languages as
-  first-class support.
-
-  Kubewarden policies can be as simple as desired, or complex
-  [context-aware](https://docs.kubewarden.io/explanations/context-aware-policies)
-  policies. Context-aware policies can also be used to interface with separate
-  workloads (for example, to obtain information from an image scanner
-  long-running service).
-
-- Case D: As a system integrator, I want to re-use Kubewarden as part of my
-  security and compliante solution, and re-use other solutions by including
-  them in Kubewarden.
-
-  As a system integrator, I can reuse parts of Kubewarden, such as the
-  `policy-server`, to police resources inside of the Kubernetes cluster, or
-  outside of the cluster via the ["raw
-  policies"](https://docs.kubewarden.io/howtos/raw-policies) feature.
-
-  The system integrator can chose to deploy the `kubewarden-controller` or
-  manage the CRDs on their own, and can chose to deploy or scale the Audit
-  Scanner as needed.
-
-  I can create new components, for example an image scanner, and interface with
-  it via a context-aware policy, without having a monolithic implementation in
-  a Kubernetes controller.
+- [Admission Controller](https://docs.kubewarden.io/admission-controller/latest/en/personas.html)
+- [Network Enforcer](https://docs.kubewarden.io/network-enforcer/latest/en/personas.html)
+- [Runtime Enforcer](https://docs.kubewarden.io/runtime-enforcer/latest/en/personas.html)
+- [SBOM Scanner](https://docs.kubewarden.io/sbom-scanner/latest/en/personas.html)
 
 #### Related Projects / Vendors
 
-We maintain a comparison documentation page. Currently,
-it compares [Kubewarden and OPA Gatekeeper](https://docs.kubewarden.io/explanations/comparisons/opa-comparison).
+We maintain a comparison documentation page. Currently, it compares
+[Kubewarden and OPA
+Gatekeeper](https://docs.kubewarden.io/explanations/comparisons/opa-comparison).
 
-For Vendors, See the [enterprise](https://docs.kubewarden.io/enterprise) page.
+For Vendors, see the [enterprise](https://docs.kubewarden.io/enterprise) page.
