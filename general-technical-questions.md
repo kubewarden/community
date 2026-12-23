@@ -1118,7 +1118,7 @@ If this is the case for your project, please mark it as not-applicable (N/A) and
   a second step by the operator: create a policy, promote a proposal, or create a
   scan configuration. The changes that happen at install time are listed below.
 
-Only the Admission Controller and SBOM Scanner register admission webhooks with `failurePolicy: Fail`. The Network Enforcer and Runtime Enforcer use `ValidatingAdmissionPolicy` objects, evaluated directly by the API server. The SBOM Scanner webhooks match its own resources; Admission Controller webhooks match the resources selected by the configured policies, which can include Pods.
+  Only the Admission Controller and SBOM Scanner register admission webhooks with `failurePolicy: Fail`. The Network Enforcer and Runtime Enforcer use `ValidatingAdmissionPolicy` objects, evaluated directly by the API server. The SBOM Scanner webhooks match its own resources; Admission Controller webhooks match the resources selected by the configured policies, which can include Pods.
 
   **Admission Controller**
 
