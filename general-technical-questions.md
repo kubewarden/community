@@ -191,7 +191,7 @@ If this is the case for your project, please mark it as not-applicable (N/A) and
   | Project                                                       | Purpose                                                         | Documentation                                                                                                                  |
   | ------------------------------------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
   | [OpenTelemetry](https://github.com/open-telemetry)            | Provide unified observability.                                  | https://docs.kubewarden.io/admission-controller/latest/en/howtos/telemetry/10-opentelemetry-qs.html                            |
-  | [Prometheus](https://github.com/prometheus/prometheus)        | Collect and stores time-series metrics from all the components. | https://docs.kubewarden.io/admission-controller/latest/en/howtos/telemetry/30-metrics-qs.html                                  |
+  | [Prometheus](https://github.com/prometheus/prometheus)        | Collect and store time-series metrics from all the components. | https://docs.kubewarden.io/admission-controller/latest/en/howtos/telemetry/30-metrics-qs.html                                  |
   | [Grafana](https://github.com/grafana/grafana)                 | Visualize metrics through customizable dashboards.              | https://docs.kubewarden.io/admission-controller/latest/en/howtos/telemetry/30-metrics-qs.html                                  |
   | [Jaeger](https://github.com/jaegertracing/jaeger)             | Visualize fine-grained traces about security events.            | https://docs.kubewarden.io/admission-controller/latest/en/howtos/telemetry/20-tracing-qs.html                                  |
   | [Policy Reporter](https://github.com/kyverno/policy-reporter) | Visualize policy violations for auditing purposes.              | https://docs.kubewarden.io/admission-controller/latest/en/explanations/audit-scanner/policy-reports.html#_policy_reporter_ui   |
@@ -243,7 +243,7 @@ If this is the case for your project, please mark it as not-applicable (N/A) and
   Propose and review RFCs. Each component has its own `docs/rfcs` directory.
   RFCs impacting multiple components are defined inside of [kubewarden/rfc](https://github.com/kubewarden/rfc).
 
-  The project hosts a [monthly community meetings](https://zoom-lfx.platform.linuxfoundation.org/meetings/kubewarden?view=week).
+  The project hosts a monthly community meeting at the [meeting calendar and Zoom link](https://zoom-lfx.platform.linuxfoundation.org/meetings/kubewarden?view=week).
 
   5. **Versioned Documentation**
 
@@ -455,7 +455,7 @@ If this is the case for your project, please mark it as not-applicable (N/A) and
   - NATS: StatefulSet with 3 pods in cluster mode, with JetStream.
   - Node worker: DaemonSet, deployed when node scanning is on.
 
-  SBOM Scanner is the only Kubewarden component which requires persistent storage. NATS uses a  PersistentVolumeClaim (PVC). If PostresSQL is deployed via CloudNativePG then the operator handles failover and requests a PVC too.
+  SBOM Scanner is the only Kubewarden component which requires persistent storage. NATS uses a  PersistentVolumeClaim (PVC). If PostgreSQL is deployed via CloudNativePG then the operator handles failover and requests a PVC too.
   The webhooks (`failurePolicy: Fail`) only cover the SBOM Scanner resources. A controller outage does not block ordinary workloads.
   You cannot read scan results as long as storage or PostgreSQL are down.
   If the workers or NATS are down, scanning pauses but existing reports stay readable.
@@ -682,7 +682,7 @@ If this is the case for your project, please mark it as not-applicable (N/A) and
     See [Quick start](https://docs.kubewarden.io/network-enforcer/latest/en/quickstart.html).
   - Runtime Enforcer: requires cert-manager, cert-manager-csi-driver and a container runtime with NRI enabled.
     See [Quick start](https://docs.kubewarden.io/runtime-enforcer/latest/en/quickstart.html).
-  - SBOM Scanner: requires cert-manager, CloudNativePG and a default Storage Class.
+  - SBOM Scanner: requires cert-manager, PostgreSQL (provided by CloudNativePG or an external instance) and a default Storage Class.
     See [Quickstart](https://docs.kubewarden.io/sbom-scanner/latest/en/quickstart.html).
 
 - How does an adopter test and validate the installation?
@@ -1118,9 +1118,7 @@ If this is the case for your project, please mark it as not-applicable (N/A) and
   a second step by the operator: create a policy, promote a proposal, or create a
   scan configuration. The changes that happen at install time are listed below.
 
-  All four components register admission webhooks with `failurePolicy: Fail`. Every
-  one of those webhooks matches only the component's own custom resources. None
-  matches Pods or any other Kubernetes resource.
+Only the Admission Controller and SBOM Scanner register admission webhooks with `failurePolicy: Fail`. The Network Enforcer and Runtime Enforcer use `ValidatingAdmissionPolicy` objects, evaluated directly by the API server. The SBOM Scanner webhooks match its own resources; Admission Controller webhooks match the resources selected by the configured policies, which can include Pods.
 
   **Admission Controller**
 
@@ -1172,7 +1170,7 @@ If this is the case for your project, please mark it as not-applicable (N/A) and
   - [Admission Controller](https://docs.kubewarden.io/admission-controller/latest/en/quick-start.html#_uninstall)
   - [Network Enforcer](https://docs.kubewarden.io/network-enforcer/latest/en/howtos/uninstall.html). Kubernetes removes the generated `NetworkPolicy` and `AuthorizationPolicy` objects through owner references.
   - [Runtime Enforcer](https://docs.kubewarden.io/runtime-enforcer/latest/en/howtos/uninstall.html). A `WorkloadPolicy` cannot be deleted while a Pod references it.
-  - [SBOM Scanner](https://docs.kubewarden.io/sbom-scanner/latest/en/howtos/uninstall.html). Deleting the namespace removes the PersistentVolumeClaims and their PersistentVolumes.
+  - [SBOM Scanner](https://docs.kubewarden.io/sbom-scanner/latest/en/howtos/uninstall.html). Deleting the namespace removes the PersistentVolumeClaims; whether the PersistentVolumes and their data are also deleted depends on the StorageClass `reclaimPolicy`.
 
 ### Rollout, Upgrade and Rollback Planning
 

@@ -228,7 +228,7 @@ no component shares credentials with another.
    as not exploitable.
 8. **MCP server** (optional, off by default): uses Basic Auth and TLS.
 
-Each actor runs in its own Deployment, DaemonSet or StatefulSet, with a
+Each in-cluster actor runs in its own Deployment, DaemonSet or StatefulSet, with a
 degree of isolation that contributes to the security posture of the project.
 
 #### Actions
